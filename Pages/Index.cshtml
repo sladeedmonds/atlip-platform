@@ -1,0 +1,330 @@
+﻿@page
+@model IndexModel
+@{
+    ViewData["Title"] = "ATLIP - Caller Identity Verification";
+}
+
+<div class="text-center">
+    <h1 class="display-4">ATLIP - Caller Identity Verification</h1>
+    <p>Search for users and verify caller identity using MFA push notifications.</p>
+</div>
+
+<!-- Recent Verifications History -->
+@if (Model.ViewModel.RecentVerifications.Any())
+{
+    <div class="card mb-4">
+        <div class="card-header bg-primary text-white">
+            <h5><i class="fas fa-history"></i> Recent Identity Verifications</h5>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Timestamp</th>
+                            <th>User</th>
+                            <th>Method</th>
+                            <th>Result</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var verification in Model.ViewModel.RecentVerifications.Take(10))
+                        {
+                            <tr>
+                                <td>
+                                    <small>@verification.Timestamp.ToLocalTime().ToString("MM/dd HH:mm:ss")</small>
+                                </td>
+                                <td>
+                                    <strong>@verification.UserDisplayName</strong>
+                                    <br /><small class="text-muted">@verification.UserPrincipalName</small>
+                                </td>
+                                <td>
+                                    <small>@verification.AuthenticationMethodType.Replace("#microsoft.graph.", "").Replace("AuthenticationMethod", "")</small>
+                                </td>
+                                <td>
+                                    <span class="@verification.ResultClass">
+                                        @verification.ResultIcon @verification.ResultText
+                                    </span>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+}
+
+<div class="row mt-4">
+    <div class="col-md-12">
+        <!-- User Search Form -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5><i class="fas fa-search"></i> Search Users</h5>
+            </div>
+            <div class="card-body">
+                <form method="post" asp-page-handler="Search">
+                    <div class="input-group mb-3">
+                        <input type="text" class="form-control" asp-for="ViewModel.SearchQuery" 
+                               placeholder="Enter display name, email, or UPN..." required>
+                        <button class="btn btn-primary" type="submit">
+                            <i class="fas fa-search"></i> Search
+                        </button>
+                    </div>
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Search Results -->
+        @if (Model.ViewModel.SearchResults.Any())
+        {
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5><i class="fas fa-users"></i> Search Results (@Model.ViewModel.SearchResults.Count found)</h5>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead class="table-dark">
+                                <tr>
+                                    <th>Display Name</th>
+                                    <th>Email</th>
+                                    <th>UPN</th>
+                                    <th>Job Title</th>
+                                    <th>Department</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var user in Model.ViewModel.SearchResults)
+                                {
+                                    <tr>
+                                        <td>@user.DisplayName</td>
+                                        <td>@user.Email</td>
+                                        <td><small class="text-muted">@user.UserPrincipalName</small></td>
+                                        <td>@user.JobTitle</td>
+                                        <td>@user.Department</td>
+                                        <td>
+                                            <form method="post" asp-page-handler="SelectUser" class="d-inline">
+                                                <input type="hidden" name="userId" value="@user.Id" />
+                                                <button type="submit" class="btn btn-sm btn-outline-primary">
+                                                    <i class="fas fa-eye"></i> View Profile
+                                                </button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <!-- Selected User Profile -->
+        @if (Model.ViewModel.SelectedUser != null)
+        {
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5><i class="fas fa-user"></i> User Profile - @Model.ViewModel.SelectedUser.DisplayName</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <h6>Personal Information</h6>
+                            <ul class="list-unstyled">
+                                <li><strong>Display Name:</strong> @Model.ViewModel.SelectedUser.DisplayName</li>
+                                <li><strong>Email:</strong> @Model.ViewModel.SelectedUser.Email</li>
+                                <li><strong>UPN:</strong> @Model.ViewModel.SelectedUser.UserPrincipalName</li>
+                                <li><strong>Job Title:</strong> @Model.ViewModel.SelectedUser.JobTitle</li>
+                                <li><strong>Department:</strong> @Model.ViewModel.SelectedUser.Department</li>
+                                <li><strong>Office:</strong> @Model.ViewModel.SelectedUser.OfficeLocation</li>
+                                <li><strong>Mobile:</strong> @Model.ViewModel.SelectedUser.MobilePhone</li>
+                                @if (Model.ViewModel.SelectedUser.BusinessPhones.Any())
+                                {
+                                    <li><strong>Business Phones:</strong> @string.Join(", ", Model.ViewModel.SelectedUser.BusinessPhones)</li>
+                                }
+                            </ul>
+                        </div>
+                        <div class="col-md-6">
+                            <h6>Account Information</h6>
+                            <ul class="list-unstyled">
+                                <li><strong>Account Enabled:</strong> 
+                                    @if (Model.ViewModel.SelectedUser.AccountEnabled)
+                                    {
+                                        <span class="badge bg-success">Enabled</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-danger">Disabled</span>
+                                    }
+                                </li>
+                                @if (Model.ViewModel.SelectedUser.CreatedDateTime.HasValue)
+                                {
+                                    <li><strong>Created:</strong> @Model.ViewModel.SelectedUser.CreatedDateTime.Value.ToString("MMM dd, yyyy")</li>
+                                }
+                            </ul>
+
+                            @if (Model.ViewModel.SelectedUser.AuthenticationMethods.Any())
+                            {
+                                <h6 class="mt-3">Authentication Methods</h6>
+                                <div class="list-group">
+                                    @foreach (var method in Model.ViewModel.SelectedUser.AuthenticationMethods)
+                                    {
+                                        <div class="list-group-item">
+                                            <div class="d-flex justify-content-between align-items-start">
+                                                <div class="flex-grow-1" style="min-width: 0;">
+                                                    <div class="d-flex align-items-center mb-1">
+                                                        <i class="fas fa-shield-alt text-success me-2"></i>
+                                                        <strong>@method.DisplayName</strong>
+                                                        @if (method.HasBeenVerified)
+                                                        {
+                                                            <span class="badge bg-success ms-2">
+                                                                <i class="fas fa-check"></i> Verified
+                                                            </span>
+                                                        }
+                                                        else
+                                                        {
+                                                            <span class="badge bg-secondary ms-2">Not Verified</span>
+                                                        }
+                                                    </div>
+                                                    <small class="text-muted d-block text-truncate" style="word-break: break-all; max-width: 100%;" title="@method.Type">
+                                                        Type: @method.Type.Replace("#microsoft.graph.", "").Replace("AuthenticationMethod", "")
+                                                    </small>
+                                                    @if (method.LastVerificationTime.HasValue)
+                                                    {
+                                                        <small class="text-success d-block">
+                                                            <i class="fas fa-clock"></i> Last verified: @method.LastVerificationTime.Value.ToString("MMM dd, yyyy HH:mm")
+                                                        </small>
+                                                    }
+                                                    <small class="text-info d-block">
+                                                        Status: @method.VerificationStatus
+                                                    </small>
+                                                </div>
+                                                <div class="flex-shrink-0">
+                                                    @if (method.Type.Contains("microsoftauthenticator") || method.Type.Contains("phone"))
+                                                    {
+                                                        <form method="post" asp-page-handler="SendMfaToMethod" class="d-inline mfa-test-form">
+                                                            <input type="hidden" name="userPrincipalName" value="@Model.ViewModel.SelectedUser.UserPrincipalName" />
+                                                            <input type="hidden" name="methodId" value="@method.Id" />
+                                                            <input type="hidden" name="userId" value="@Model.ViewModel.SelectedUser.Id" />
+                                                            <button type="submit" class="btn btn-sm btn-outline-primary" title="Send identity verification request to caller">
+                                                                <i class="fas fa-user-check"></i> Verify Caller
+                                                            </button>
+                                                        </form>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="text-muted small">Verification not available</span>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <h6 class="mt-3">Authentication Methods</h6>
+                                <div class="alert alert-warning">
+                                    <i class="fas fa-exclamation-triangle"></i> No authentication methods found or insufficient permissions to view them.
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <!-- MFA Loading Indicator -->
+        <div id="mfa-countdown-timer" class="card mb-4 d-none">
+            <div class="card-header bg-info text-white">
+                <h5><i class="fas fa-spinner fa-spin"></i> Verifying Caller Identity...</h5>
+            </div>
+            <div class="card-body">
+                <div class="d-flex align-items-center mb-3">
+                    <div class="flex-grow-1">
+                        <div class="progress" style="height: 30px;">
+                            <div id="mfa-countdown-progress" 
+                                 class="progress-bar progress-bar-striped progress-bar-animated bg-info" 
+                                 role="progressbar" 
+                                 style="width: 100%" 
+                                 aria-valuenow="100" 
+                                 aria-valuemin="0" 
+                                 aria-valuemax="100">
+                                <span id="mfa-time-remaining" class="fw-bold">Waiting for caller to respond...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <p class="mb-0 text-center">
+                    <i class="fas fa-mobile-alt"></i> Ask the caller to check their authenticator app and approve the verification request
+                </p>
+            </div>
+        </div>
+
+        <!-- MFA Result -->
+        @if (Model.ViewModel.ShowMfaResult && !string.IsNullOrEmpty(Model.ViewModel.MfaResult))
+        {
+            <div class="card">
+                <div class="card-header">
+                    <h5><i class="fas fa-shield-alt"></i> Identity Verification Result</h5>
+                </div>
+                <div class="card-body">
+                    <div class="alert @(Model.ViewModel.MfaResult.Contains("✅") ? "alert-success" : 
+                                      Model.ViewModel.MfaResult.Contains("❌") ? "alert-danger" : 
+                                      Model.ViewModel.MfaResult.Contains("⏰") ? "alert-warning" : "alert-info")">
+                        <h6>@Model.ViewModel.MfaResult</h6>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/mfa-enhancements.js"></script>
+    <script>
+        // Show loading indicator during MFA form submission
+        document.addEventListener('DOMContentLoaded', function() {
+            const mfaForms = document.querySelectorAll('.mfa-test-form');
+            
+            mfaForms.forEach(form => {
+                form.addEventListener('submit', function(e) {
+                    // Show the countdown timer as a loading indicator
+                    const timerElement = document.getElementById('mfa-countdown-timer');
+                    if (timerElement) {
+                        timerElement.classList.remove('d-none');
+                    }
+                    
+                    // Disable all MFA test buttons to prevent double-submission
+                    document.querySelectorAll('.mfa-test-form button[type="submit"]').forEach(btn => {
+                        btn.disabled = true;
+                        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending...';
+                    });
+                });
+            });
+        });
+        
+        // Check if MFA result is available and trigger appropriate notification
+        @if (Model.ViewModel.ShowMfaResult && !string.IsNullOrEmpty(Model.ViewModel.MfaResult))
+        {
+            <text>
+            if (typeof mfaEnhancement !== 'undefined') {
+                var userPrincipalName = '@Model.ViewModel.SelectedUser?.UserPrincipalName';
+                var result = '@Model.ViewModel.MfaResult';
+                
+                if (result.includes('✅') || result.toLowerCase().includes('approved')) {
+                    mfaEnhancement.onMfaApproved(userPrincipalName);
+                } else if (result.includes('❌') || result.toLowerCase().includes('denied')) {
+                    mfaEnhancement.onMfaDenied(userPrincipalName);
+                } else if (result.includes('⏰') || result.toLowerCase().includes('timeout')) {
+                    mfaEnhancement.onMfaTimeout(userPrincipalName);
+                }
+            }
+            </text>
+        }
+    </script>
+}
